@@ -423,16 +423,25 @@ export function AppSidebar({ ...props }) {
             </div>
             <div className="flex gap-3">
               <BiRefresh
+                className={`cursor-pointer ${
+                  disabledFeedId === feed.id
+                    ? "animate-spin opacity-50"
+                    : "hover:text-blue-600"
+                }`}
                 onClick={(e) => {
                   e.preventDefault();
-                  handleRefreshFeedOnly(feed.id, feed.url); // Pass feedId and feedUrl
+                  if (disabledFeedId !== feed.id) {
+                    handleRefreshFeedOnly(feed.id, feed.url); // Pass feedId and feedUrl
+                  }
                 }}
               />
               <RxTrash
-                className="delete-icon"
+                className="cursor-pointer hover:text-red-600 transition-colors"
                 onClick={(e) => {
                   e.preventDefault();
-                  deleteFeed(feed.id);
+                  if (disabledFeedId !== feed.id) {
+                    deleteFeed(feed.id);
+                  }
                 }}
               />
             </div>
@@ -456,7 +465,7 @@ export function AppSidebar({ ...props }) {
   ];
 
   return (
-    <Sidebar className="sumanafont" {...props}>
+    <Sidebar className="sumanafont bg-white" {...props}>
       <SidebarHeader>
         <div className="flex justify-center text-center">
           <img className="w-32 h-16 object-cover" src="/logo-2.svg" alt="" />

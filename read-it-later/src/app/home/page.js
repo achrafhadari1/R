@@ -39,6 +39,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
+import { AppSidebar } from "@/components/app-sidebar";
 import { AddFeed } from "./components/addFeed";
 
 // Function to get domain color based on domain name
@@ -349,133 +350,29 @@ function MainContent() {
   }
 
   return (
-    <div
-      className="min-h-screen bg-white flex"
-      style={{ fontFamily: "'DM Sans', sans-serif" }}
-    >
-      {/* Sidebar */}
-      <div
-        className={`border-r border-black/10 w-64 flex-shrink-0 transition-all duration-300 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } fixed md:static h-full z-10 bg-white`}
-      >
-        <div className="p-6 min-h-screen flex flex-col h-full">
-          <div className="mb-10">
-            <h1
-              className="text-2xl font-bold tracking-tight"
-              style={{ fontFamily: "'Playfair Display', serif" }}
-            >
-              LATR
-            </h1>
-          </div>
-
-          <nav className="flex flex-col space-y-1 text-black/80">
-            <div className="pt-0 pb-2">
-              <h2 className="text-black/60 text-sm">Home</h2>
-            </div>
-            <div className="flex flex-col space-y-1 ml-2">
-              <button
-                className={`py-2 hover:text-black text-left ${
-                  currentPage === "Articles" ? "text-black font-medium" : ""
-                }`}
-                onClick={() => setCurrentPage("Articles")}
-              >
-                Articles
-              </button>
-              <button
-                className={`py-2 hover:text-black text-left ${
-                  currentPage === "Archived Articles"
-                    ? "text-black font-medium"
-                    : ""
-                }`}
-                onClick={() => setCurrentPage("Archived Articles")}
-              >
-                Archived Articles
-              </button>
-            </div>
-            <div className="pt-4 pb-2 mt-4 border-t w-full flex justify-between border-black/10">
-              <h2 className="text-black/60  text-sm">Feeds</h2>
-              <button
-                onClick={() => setIsFeedModalOpen(true)}
-                className="text-xs border border-black/20 px-2 py-1 rounded hover:bg-black/5 flex items-center gap-1"
-              >
-                <Plus size={12} />
-                New
-              </button>
-            </div>
-            <div className="flex flex-col space-y-1">
-              {feeds.map((feed) => (
-                <div
-                  key={feed.id}
-                  className={`py-2 hover:text-black flex items-center justify-between group ${
-                    currentPage === feed.title ? "text-black font-medium" : ""
-                  }`}
-                >
-                  <button
-                    className="flex items-center text-left flex-1 min-w-0"
-                    onClick={() =>
-                      handleFeedClick(feed.id, feed.title || "Untitled Feed")
-                    }
-                  >
-                    <Rss size={16} className="mr-2 flex-shrink-0" />
-                    <span className="truncate text-sm">
-                      {feed.title || feed.feed_url}
-                    </span>
-                  </button>
-                  <button
-                    onClick={(e) =>
-                      handleDeleteFeed(feed.id, feed.title || feed.feed_url, e)
-                    }
-                    className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-100 hover:text-red-600 rounded transition-all duration-200 ml-2 flex-shrink-0"
-                    title="Delete feed"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
-
-              {feeds.length === 0 && (
-                <div className="py-2 text-black/50 text-sm italic">
-                  No feeds added yet
-                </div>
-              )}
-            </div>
-          </nav>
-
-          <div className="mt-auto pt-4 border-t border-black/10 text-xs text-black/60">
-            <div className="flex items-center">
-              <span className="text-red-500 mr-1">LATR</span>
-              <span>LATR@ACME.COM</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main content */}
-      <div className="flex-1 min-h-screen">
-        {/* Header */}
-        <header className="border-b border-black/10 px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center">
-            <button
-              className="md:hidden mr-4"
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            >
-              {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-            <div className="hidden md:flex items-center">
-              <button className="mr-4">
-                <div className="w-5 h-5 border border-black/20 rounded"></div>
-              </button>
-              <div className="text-sm text-black/60">
-                <span>Home</span>
-                <span className="mx-2">&gt;</span>
-                <span className="font-medium text-black">{currentPage}</span>
-              </div>
-            </div>
-          </div>
+    <SidebarProvider>
+      <AppSidebar />
+      <SidebarInset>
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-4" />
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem className="hidden md:block">
+                <BreadcrumbLink className="ubuntu-regular" href="/home">
+                  Home
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="hidden md:block" />
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-[1.2rem] ubuntu-medium">
+                  {currentPage}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
         </header>
 
-        {/* Main content area */}
         <main className="px-4 md:px-8 py-8">
           {currentPage === "Archived Articles" && (
             <div className="max-w-2xl mx-auto">
@@ -670,68 +567,68 @@ function MainContent() {
               )}
             </div>
           )}
+
+          {/* Feed Modal */}
+          <FeedModal
+            isOpen={isFeedModalOpen}
+            onClose={() => setIsFeedModalOpen(false)}
+            onFeedAdded={handleFeedAdded}
+          />
+
+          {/* Delete Confirmation Modal */}
+          {deleteModal.show && (
+            <div
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+              style={{ fontFamily: "'DM Sans', sans-serif" }}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl"
+              >
+                <div className="flex items-center mb-4">
+                  <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center mr-3">
+                    <X size={20} className="text-red-600" />
+                  </div>
+                  <h3
+                    className="text-lg font-medium text-black"
+                    style={{ fontFamily: "'Playfair Display', serif" }}
+                  >
+                    Delete {deleteModal.type === "feed" ? "Feed" : "Article"}
+                  </h3>
+                </div>
+
+                <p className="text-black/70 mb-6">
+                  Are you sure you want to delete "{deleteModal.title}"?
+                  {deleteModal.type === "feed" &&
+                    " This will also delete all associated articles."}{" "}
+                  This action cannot be undone.
+                </p>
+
+                <div className="flex justify-end space-x-3">
+                  <button
+                    onClick={cancelDelete}
+                    className="px-4 py-2 text-black/70 hover:text-black border border-black/20 rounded hover:bg-black/5 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={confirmDelete}
+                    className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
         </main>
-      </div>
 
-      {/* Feed Modal */}
-      <FeedModal
-        isOpen={isFeedModalOpen}
-        onClose={() => setIsFeedModalOpen(false)}
-        onFeedAdded={handleFeedAdded}
-      />
-
-      {/* Delete Confirmation Modal */}
-      {deleteModal.show && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          style={{ fontFamily: "'DM Sans', sans-serif" }}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl"
-          >
-            <div className="flex items-center mb-4">
-              <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center mr-3">
-                <X size={20} className="text-red-600" />
-              </div>
-              <h3
-                className="text-lg font-medium text-black"
-                style={{ fontFamily: "'Playfair Display', serif" }}
-              >
-                Delete {deleteModal.type === "feed" ? "Feed" : "Article"}
-              </h3>
-            </div>
-
-            <p className="text-black/70 mb-6">
-              Are you sure you want to delete "{deleteModal.title}"?
-              {deleteModal.type === "feed" &&
-                " This will also delete all associated articles."}{" "}
-              This action cannot be undone.
-            </p>
-
-            <div className="flex justify-end space-x-3">
-              <button
-                onClick={cancelDelete}
-                className="px-4 py-2 text-black/70 hover:text-black border border-black/20 rounded hover:bg-black/5 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmDelete}
-                className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
-              >
-                Delete
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {/* Add Article Button */}
-      <AddArticle refreshArticles={refreshArticles} />
-    </div>
+        {/* Add Article Button */}
+        <AddArticle refreshArticles={refreshArticles} />
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 
