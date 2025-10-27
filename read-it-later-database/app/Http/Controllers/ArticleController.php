@@ -196,5 +196,13 @@ public function archived()
             ->get();
     }
 
+public function nonArchived()
+    {
+        // Fetch all non-archived articles for the currently authenticated user
+        return Article::where('user_id', auth()->id())
+            ->where('is_archived', 0) // Only fetch articles that are not archived
+            ->get();
+    }
+
 
 }

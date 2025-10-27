@@ -12,18 +12,23 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-Route::middleware('auth:sanctum')->apiResource('articles', ArticleController::class);
-Route::post('/register', [AuthController::class,'register']);
-Route::post('/login', [AuthController::class,'login']);
-Route::post('/logout', [AuthController::class,'logout'])->middleware('auth:sanctum');
-Route::post('/articles/{articleId}/highlights', [HighlightController::class, 'store'])->middleware('auth:sanctum');
+// Custom article routes (must come before apiResource)
 Route::post('/articles/saveArticlesFeed', [ArticleController::class, 'storeFromFeed'])->middleware('auth:sanctum');
+Route::get('/articles/archived', [ArticleController::class, 'archived'])->middleware('auth:sanctum');
+Route::get('/articles/non-archived', [ArticleController::class, 'nonArchived'])->middleware('auth:sanctum');
 Route::put('/articles/{articleId}/remove-from-feed', [ArticleController::class, 'removeFromFeed']);
 Route::put('/article/{articleId}/progress', [ArticleController::class, 'updateProgress'])->middleware('auth:sanctum');
 Route::put('/articles/{article}/archive', [ArticleController::class, 'archive'])->middleware('auth:sanctum');
-Route::put('/articles/{article}/unarchive', [ArticleController::class, 'unarchive'])->middleware('auth:sanctum');;
-Route::get('/articles/archived', [ArticleController::class, 'archived'])->middleware('auth:sanctum');;
-Route::get('/articles/non-archived', [ArticleController::class, 'nonArchived'])->middleware('auth:sanctum');;
+Route::put('/articles/{article}/unarchive', [ArticleController::class, 'unarchive'])->middleware('auth:sanctum');
+Route::post('/articles/{articleId}/highlights', [HighlightController::class, 'store'])->middleware('auth:sanctum');
+
+// Standard resource routes
+Route::middleware('auth:sanctum')->apiResource('articles', ArticleController::class);
+
+// Auth routes
+Route::post('/register', [AuthController::class,'register']);
+Route::post('/login', [AuthController::class,'login']);
+Route::post('/logout', [AuthController::class,'logout'])->middleware('auth:sanctum');
 
 
 // Get highlights for a specific article

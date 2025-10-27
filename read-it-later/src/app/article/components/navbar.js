@@ -16,7 +16,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import AxiosInstance from "@/lib/axiosInstance";
 import { DeleteArticle } from "@/app/home/components/deleteArticle";
-import { Highlights } from "./highlights";
+import { Highlights } from "../../types/highlights";
 import { cn } from "@/lib/utils";
 
 // Add these imports instead

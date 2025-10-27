@@ -1,8 +1,229 @@
-@import url("https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@100..900&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  font-family: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: rgba(0, 0, 0, 0.8);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Playfair Display", serif;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.9);
+  }
+
+  a {
+    @apply transition-colors duration-200;
+  }
+
+  body {
+    @apply text-sm md:text-base;
+  }
+}
+
+@layer components {
+  .article-title {
+    @apply text-xl md:text-2xl font-medium leading-tight;
+    font-family: "Playfair Display", serif;
+  }
+
+  .article-grid {
+    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6;
+  }
+
+  .article-card {
+    @apply flex flex-col overflow-hidden transition-all duration-300 border border-transparent hover:border-black/10 hover:shadow-lg hover:-translate-y-1;
+  }
+
+  .article-image {
+    @apply w-full aspect-[4/3] object-cover transition-transform duration-500 hover:scale-105;
+  }
+
+  /* Reading page styles */
+  .prose {
+    @apply max-w-none;
+  }
+
+  .prose p {
+    @apply mb-6 text-black/80 leading-relaxed;
+  }
+
+  .prose h2 {
+    @apply text-2xl mt-10 mb-6 font-serif;
+  }
+
+  .prose blockquote {
+    @apply pl-6 border-l-2 border-black/20 italic my-8 text-lg text-black/70;
+  }
+
+  .prose ul,
+  .prose ol {
+    @apply my-6 pl-6;
+  }
+
+  .prose li {
+    @apply mb-2;
+  }
+
+  .prose img {
+    @apply my-8 rounded;
+  }
+}
+
+/* Highlight styles */
+.highlight {
+  padding: 0 1px;
+  border-radius: 2px;
+  transition: background-color 0.2s ease;
+  cursor: pointer;
+  display: inline;
+  position: relative;
+}
+
+.highlight-yellow {
+  background-color: rgba(253, 224, 71, 0.4) !important;
+}
+
+.highlight-green {
+  background-color: rgba(134, 239, 172, 0.4) !important;
+}
+
+.highlight-blue {
+  background-color: rgba(147, 197, 253, 0.4) !important;
+}
+
+.highlight-purple {
+  background-color: rgba(216, 180, 254, 0.4) !important;
+}
+
+.highlight:hover {
+  opacity: 0.8;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.3);
+}
+
+@layer components {
+  .article-title {
+    @apply text-xl md:text-2xl font-medium leading-tight;
+    font-family: "Playfair Display", serif;
+  }
+
+  .article-grid {
+    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6;
+  }
+
+  .article-card {
+    @apply flex flex-col overflow-hidden transition-all duration-300 border border-transparent hover:border-black/10 hover:shadow-lg hover:-translate-y-1;
+  }
+
+  .article-image {
+    @apply w-full aspect-[4/3] object-cover transition-transform duration-500 hover:scale-105;
+  }
+
+  /* Reading page styles */
+  .prose {
+    @apply max-w-none;
+  }
+
+  .prose p {
+    @apply mb-6 text-black/80 leading-relaxed;
+  }
+
+  .prose h2 {
+    @apply text-2xl mt-10 mb-6 font-serif;
+  }
+
+  .prose blockquote {
+    @apply pl-6 border-l-2 border-black/20 italic my-8 text-lg text-black/70;
+  }
+
+  .prose ul,
+  .prose ol {
+    @apply my-6 pl-6;
+  }
+
+  .prose li {
+    @apply mb-2;
+  }
+
+  .prose img {
+    @apply my-8 rounded;
+  }
+}
+
+/* Highlight styles */
+.highlight {
+  padding: 0 1px;
+  border-radius: 2px;
+  transition: background-color 0.2s ease;
+  cursor: pointer;
+  display: inline;
+  position: relative;
+}
+
+.highlight-yellow {
+  background-color: rgba(253, 224, 71, 0.4) !important;
+}
+
+.highlight-green {
+  background-color: rgba(134, 239, 172, 0.4) !important;
+}
+
+.highlight-blue {
+  background-color: rgba(147, 197, 253, 0.4) !important;
+}
+
+.highlight-purple {
+  background-color: rgba(216, 180, 254, 0.4) !important;
+}
+
+.highlight:hover {
+  opacity: 0.8;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.3);
+}
 
 @font-face {
   font-family: "Irvin-Heading";

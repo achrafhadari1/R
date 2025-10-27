@@ -1,389 +1,789 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { SelectMenu } from "../components/selectMenu";
+import { useParams, useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  ArrowLeft,
+  MoreHorizontal,
+  Highlighter,
+  FileCheck,
+  Archive,
+  ArchiveRestore,
+  ExternalLink,
+  Clock,
+  Calendar,
+} from "lucide-react";
 import AxiosInstance from "../../../lib/axiosInstance";
 import { format } from "date-fns";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useParams } from "next/navigation";
-import "../../style/article.css";
-import { Navbar } from "../components/navbar";
 import { getCookie } from "cookies-next";
-import debounce from "lodash.debounce";
-import { motion } from "framer-motion";
+import HighlightColorPicker from "../components/HighlightColorPicker";
+import HighlightNoteEditor from "../components/HighlightNoteEditor";
+import HighlightsDrawer from "../components/HighlightsDrawer";
+import { createHighlight } from "../../types/highlights.js";
 
 export default function Article() {
   const params = useParams();
+  const router = useRouter();
   const articleId = decodeURIComponent(params.articleId);
-  const [article, setArticle] = useState(null);
-  const [date, setDate] = useState("");
   const [id, title] = articleId.split("+");
-  const [domain, setDomain] = useState("");
-  const [articleContent, setArticleContent] = useState("");
+
+  // Article state
+  const [article, setArticle] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const lastSentScrollRef = useRef(0);
-  const scrollDataRef = useRef([]);
-  const lastSentProgressRef = useRef(null);
+  // Highlighting state
+  const [highlights, setHighlights] = useState([]);
+  const [selectedText, setSelectedText] = useState("");
+  const [selectionRange, setSelectionRange] = useState(null);
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showNoteEditor, setShowNoteEditor] = useState(false);
+  const [currentHighlight, setCurrentHighlight] = useState(null);
 
+  const [showHighlightsDrawer, setShowHighlightsDrawer] = useState(false);
+
+  // UI state
+  const [readingProgress, setReadingProgress] = useState(0);
+
+  // Refs
+  const contentRef = useRef(null);
+  const highlightIdCounter = useRef(1);
+
+  // Load fonts
   useEffect(() => {
-    const token = getCookie("token");
+    const linkPlayfair = document.createElement("link");
+    linkPlayfair.href =
+      "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap";
+    linkPlayfair.rel = "stylesheet";
+    document.head.appendChild(linkPlayfair);
+
+    const linkDMSans = document.createElement("link");
+    linkDMSans.href =
+      "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap";
+    linkDMSans.rel = "stylesheet";
+    document.head.appendChild(linkDMSans);
+  }, []);
+
+  // Fetch article data and highlights
+  useEffect(() => {
+    const fetchArticle = async () => {
+      try {
+        const token = getCookie("token");
+        const [articleResponse, highlightsResponse] = await Promise.all([
+          AxiosInstance.get(`/articles/${id}`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }),
+          AxiosInstance.get(`/articles/${id}/highlights`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }).catch(() => ({ data: [] })), // If highlights fail, continue with empty array
+        ]);
+
+        setArticle(articleResponse.data.article);
+
+        // Convert backend highlights to frontend format
+        const backendHighlights = highlightsResponse.data || [];
+        const frontendHighlights = backendHighlights.map((h) => ({
+          id: h.id,
+          text: h.highlighted_text,
+          color: h.color,
+          articleId: h.article_id,
+          note: h.note || "",
+          createdAt: new Date(h.created_at),
+        }));
+        setHighlights(frontendHighlights);
+
+        setIsLoading(false);
+      } catch (error) {
+        console.error("Error fetching article:", error);
+        setError("Failed to load article");
+        setIsLoading(false);
+      }
+    };
+
     if (id) {
-      AxiosInstance.get(`/articles/${id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
-        .then((response) => {
-          setArticle(response.data.article);
-
-          if (response.data.article.date_published) {
-            const formattedDate = format(
-              new Date(response.data.article.date_published),
-              "MMM do, yyyy h:mm a"
-            );
-            setDate(formattedDate);
-          }
-          setDomain(getMainDomain(response.data.article.domain));
-          setArticleContent(response.data.article.content);
-          setIsLoading(false);
-
-          setTimeout(() => {
-            restoreScrollPosition(response.data.article.progress - 10);
-          }, 100);
-        })
-        .catch((error) => {
-          console.error(error);
-          setIsLoading(false);
-        });
+      fetchArticle();
     }
   }, [id]);
 
-  const restoreScrollPosition = (progress) => {
-    if (progress > 0) {
-      // Add a small delay before starting the scroll
-      setTimeout(() => {
-        const scrollHeight = document.documentElement.scrollHeight;
-        const targetPosition = (progress / 100) * scrollHeight;
+  // Handle text selection for highlighting
+  useEffect(() => {
+    const handleSelection = () => {
+      const selection = window.getSelection();
+      if (selection.rangeCount > 0 && !selection.isCollapsed) {
+        const range = selection.getRangeAt(0);
+        const text = selection.toString().trim();
 
-        // Get current scroll position
-        const startPosition =
-          window.pageYOffset || document.documentElement.scrollTop;
-        const distance = targetPosition - startPosition;
-
-        // Custom smooth scroll with slower animation
-        const duration = 2000; // Longer duration = slower scroll (in ms)
-        let start = null;
-
-        function step(timestamp) {
-          if (!start) start = timestamp;
-          const elapsed = timestamp - start;
-          const progress = Math.min(elapsed / duration, 1);
-
-          // Easing function for smoother animation
-          const easeInOutCubic = (t) =>
-            t < 0.5 ? 4 * t * t * t : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1;
-
-          const easeProgress = easeInOutCubic(progress);
-
-          window.scrollTo({
-            top: startPosition + distance * easeProgress,
-            behavior: "auto", // We're manually controlling the animation
-          });
-
-          if (elapsed < duration) {
-            window.requestAnimationFrame(step);
-          } else {
-            // Update the last sent scroll position after animation completes
-            lastSentScrollRef.current = progress;
-          }
+        if (
+          text.length > 0 &&
+          contentRef.current?.contains(range.commonAncestorContainer)
+        ) {
+          setSelectedText(text);
+          setSelectionRange(range.cloneRange());
+          setShowColorPicker(true);
         }
+      } else {
+        setShowColorPicker(false);
+        setSelectedText("");
+        setSelectionRange(null);
+      }
+    };
 
-        window.requestAnimationFrame(step);
-      }, 500); // Delay before starting scroll (ms)
+    document.addEventListener("mouseup", handleSelection);
+    document.addEventListener("keyup", handleSelection);
+
+    return () => {
+      document.removeEventListener("mouseup", handleSelection);
+      document.removeEventListener("keyup", handleSelection);
+    };
+  }, []);
+
+  // Reading progress tracking
+  useEffect(() => {
+    let progressSaveTimeout;
+
+    const handleScroll = () => {
+      const scrollTop = window.pageYOffset;
+      const docHeight =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const progress = (scrollTop / docHeight) * 100;
+      const newProgress = Math.min(100, Math.max(0, progress));
+      setReadingProgress(newProgress);
+
+      // Debounce progress saving to avoid too many API calls
+      clearTimeout(progressSaveTimeout);
+      progressSaveTimeout = setTimeout(() => {
+        updateReadingProgress(newProgress);
+      }, 2000); // Save progress after 2 seconds of no scrolling
+    };
+
+    window.addEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      clearTimeout(progressSaveTimeout);
+    };
+  }, [id]);
+
+  // Set initial reading progress from database
+  useEffect(() => {
+    if (article?.progress) {
+      setReadingProgress(article.progress);
+      // Scroll to the saved position
+      setTimeout(() => {
+        const docHeight =
+          document.documentElement.scrollHeight - window.innerHeight;
+        const scrollPosition = (article.progress / 100) * docHeight;
+        window.scrollTo({ top: scrollPosition, behavior: "smooth" });
+      }, 500); // Wait for content to load
+    }
+  }, [article]);
+
+  // Highlight functions
+  const handleColorSelect = async (color) => {
+    if (selectedText && selectionRange) {
+      try {
+        const token = getCookie("token");
+
+        // Save highlight to backend
+        const response = await AxiosInstance.post(
+          `/articles/${id}/highlights`,
+          {
+            highlighted_text: selectedText,
+            color: color,
+            note: "",
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        // Convert backend response to frontend format
+        const backendHighlight = response.data;
+        const highlight = {
+          id: backendHighlight.id,
+          text: backendHighlight.highlighted_text,
+          color: backendHighlight.color,
+          articleId: backendHighlight.article_id,
+          note: backendHighlight.note || "",
+          createdAt: new Date(backendHighlight.created_at),
+        };
+
+        setHighlights((prev) => [...prev, highlight]);
+
+        // Apply highlight to DOM
+        applyHighlightToDOM(selectionRange, color, highlight.id);
+
+        setShowColorPicker(false);
+        setSelectedText("");
+        setSelectionRange(null);
+
+        // Clear selection
+        window.getSelection().removeAllRanges();
+      } catch (error) {
+        console.error("Error saving highlight:", error);
+        // Still apply highlight locally even if backend fails
+        const highlight = createHighlight(
+          Date.now(), // Use timestamp as temporary ID
+          selectedText,
+          color,
+          id
+        );
+
+        setHighlights((prev) => [...prev, highlight]);
+        applyHighlightToDOM(selectionRange, color, highlight.id);
+
+        setShowColorPicker(false);
+        setSelectedText("");
+        setSelectionRange(null);
+        window.getSelection().removeAllRanges();
+      }
     }
   };
 
-  const getMainDomain = (domain) => {
-    if (!domain) return "";
-    return domain
-      .replace(/^(www\.)?/, "")
-      .replace(/\.[a-z]{2,}$/i, "")
-      .toUpperCase();
+  const applyHighlightToDOM = (range, color, highlightId) => {
+    try {
+      const span = document.createElement("span");
+      span.className = `highlight highlight-${color}`;
+      span.setAttribute("data-highlight-id", highlightId);
+      span.style.cursor = "pointer";
+
+      range.surroundContents(span);
+
+      // Add click handler for editing highlights
+      span.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const highlight = highlights.find(
+          (h) => h.id === parseInt(highlightId)
+        );
+        if (highlight) {
+          setCurrentHighlight(highlight);
+          setNoteEditorPosition({
+            top: e.pageY + 10,
+            left: e.pageX,
+          });
+          setShowNoteEditor(true);
+        }
+      });
+    } catch (error) {
+      console.error("Error applying highlight:", error);
+    }
   };
 
-  const saveArticleChanges = async (updatedContent) => {
-    const token = getCookie("token");
-    const data = {
-      title: article.title,
-      content: updatedContent || articleContent,
-      lead_image: article.lead_image,
-      date_published: article.date_published,
-      author: article.author,
-      domain: article.domain,
-    };
+  const handleAddNote = () => {
+    setShowNoteEditor(true);
+    setShowColorPicker(false);
+  };
 
+  const handleSaveNote = async (note) => {
+    if (currentHighlight) {
+      try {
+        const token = getCookie("token");
+
+        // Update note in backend
+        await AxiosInstance.put(
+          `/articles/highlights/${currentHighlight.id}/note`,
+          {
+            note: note,
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        // Update local state
+        setHighlights((prev) =>
+          prev.map((h) => (h.id === currentHighlight.id ? { ...h, note } : h))
+        );
+      } catch (error) {
+        console.error("Error updating note:", error);
+        // Still update locally even if backend fails
+        setHighlights((prev) =>
+          prev.map((h) => (h.id === currentHighlight.id ? { ...h, note } : h))
+        );
+      }
+    } else if (selectedText && selectionRange) {
+      // Create new highlight with note
+      try {
+        const token = getCookie("token");
+
+        // Save highlight with note to backend
+        const response = await AxiosInstance.post(
+          `/articles/${id}/highlights`,
+          {
+            highlighted_text: selectedText,
+            color: "yellow", // default color
+            note: note,
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        // Convert backend response to frontend format
+        const backendHighlight = response.data;
+        const highlight = {
+          id: backendHighlight.id,
+          text: backendHighlight.highlighted_text,
+          color: backendHighlight.color,
+          articleId: backendHighlight.article_id,
+          note: backendHighlight.note || "",
+          createdAt: new Date(backendHighlight.created_at),
+        };
+
+        setHighlights((prev) => [...prev, highlight]);
+        applyHighlightToDOM(selectionRange, "yellow", highlight.id);
+
+        setSelectedText("");
+        setSelectionRange(null);
+        window.getSelection().removeAllRanges();
+      } catch (error) {
+        console.error("Error saving highlight with note:", error);
+        // Still create highlight locally even if backend fails
+        const highlight = createHighlight(
+          Date.now(), // Use timestamp as temporary ID
+          selectedText,
+          "yellow",
+          id,
+          note
+        );
+
+        setHighlights((prev) => [...prev, highlight]);
+        applyHighlightToDOM(selectionRange, "yellow", highlight.id);
+
+        setSelectedText("");
+        setSelectionRange(null);
+        window.getSelection().removeAllRanges();
+      }
+    }
+
+    setShowNoteEditor(false);
+    setCurrentHighlight(null);
+  };
+
+  const handleDeleteHighlight = async (highlightId) => {
     try {
-      const response = await AxiosInstance.put(`/articles/${id}`, data, {
+      const token = getCookie("token");
+
+      // Delete from backend
+      await AxiosInstance.delete(`/highlights/${highlightId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
-      console.log("Article updated successfully", response.data);
-      setArticleContent(updatedContent);
+
+      // Remove from local state
+      setHighlights((prev) => prev.filter((h) => h.id !== highlightId));
+
+      // Remove from DOM
+      const highlightElement = document.querySelector(
+        `[data-highlight-id="${highlightId}"]`
+      );
+      if (highlightElement) {
+        const parent = highlightElement.parentNode;
+        parent.replaceChild(
+          document.createTextNode(highlightElement.textContent),
+          highlightElement
+        );
+        parent.normalize();
+      }
     } catch (error) {
-      console.error("Error updating article", error);
+      console.error("Error deleting highlight:", error);
+      // Still remove locally even if backend fails
+      setHighlights((prev) => prev.filter((h) => h.id !== highlightId));
+
+      const highlightElement = document.querySelector(
+        `[data-highlight-id="${highlightId}"]`
+      );
+      if (highlightElement) {
+        const parent = highlightElement.parentNode;
+        parent.replaceChild(
+          document.createTextNode(highlightElement.textContent),
+          highlightElement
+        );
+        parent.normalize();
+      }
     }
   };
 
-  // --------------- Scroll Tracking  ---------------
+  const handleColorChange = async (newColor) => {
+    if (!currentHighlight) return;
 
-  useEffect(() => {
-    const handleScroll = debounce(() => {
-      const scrollTop = window.scrollY;
-      const scrollHeight =
-        document.documentElement.scrollHeight - window.innerHeight;
-      const scrollPercentage = Math.round((scrollTop / scrollHeight) * 100);
-
-      if (Math.abs(scrollPercentage - lastSentScrollRef.current) >= 10) {
-        scrollDataRef.current.push(scrollPercentage);
-        lastSentScrollRef.current = scrollPercentage; //
-      }
-    }, 500);
-
-    window.addEventListener("scroll", handleScroll);
-
-    const sendScrollDataInterval = setInterval(() => {
+    try {
       const token = getCookie("token");
 
-      if (scrollDataRef.current.length > 0 && token) {
-        const lastProgress =
-          scrollDataRef.current[scrollDataRef.current.length - 1]; //  Get last recorded progress
-
-        if (lastProgress !== lastSentProgressRef.current) {
-          console.log(lastProgress);
-          AxiosInstance.put(
-            `/article/${id}/progress`,
-            { progress: lastProgress }, // Send only required field
-            { headers: { Authorization: `Bearer ${token}` } }
-          )
-            .then(() => {
-              lastSentProgressRef.current = lastProgress; //  Update last sent progress
-              scrollDataRef.current = [];
-            })
-            .catch((error) => console.error("Scroll tracking failed", error));
+      // Update color in backend
+      await AxiosInstance.put(
+        `/highlights/${currentHighlight.id}`,
+        {
+          color: newColor,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
+      );
+
+      // Update local state
+      setHighlights((prev) =>
+        prev.map((h) =>
+          h.id === currentHighlight.id ? { ...h, color: newColor } : h
+        )
+      );
+
+      // Update DOM element
+      const highlightElement = document.querySelector(
+        `[data-highlight-id="${currentHighlight.id}"]`
+      );
+      if (highlightElement) {
+        // Remove old color classes
+        highlightElement.className = highlightElement.className.replace(
+          /highlight-\w+/g,
+          ""
+        );
+        // Add new color class
+        highlightElement.classList.add(`highlight-${newColor}`);
       }
-    }, 3000);
 
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      clearInterval(sendScrollDataInterval);
-    };
-  }, [id]);
+      // Update current highlight for the editor
+      setCurrentHighlight((prev) => ({ ...prev, color: newColor }));
+    } catch (error) {
+      console.error("Error updating highlight color:", error);
+    }
+  };
 
-  // -----------------------------------------------------------
+  const handleEditHighlight = (highlightId) => {
+    const highlight = highlights.find((h) => h.id === highlightId);
+    if (highlight) {
+      setCurrentHighlight(highlight);
+      setNoteEditorPosition({
+        top: window.scrollY + 200,
+        left: window.innerWidth / 2 - 150,
+      });
+      setShowNoteEditor(true);
+    }
+  };
+
+  const handleArchiveToggle = async () => {
+    try {
+      const token = getCookie("token");
+      const endpoint = article.is_archived
+        ? `/articles/${id}/unarchive`
+        : `/articles/${id}/archive`;
+
+      await AxiosInstance.put(
+        endpoint,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      // Update local state
+      setArticle((prev) => ({
+        ...prev,
+        is_archived: !prev.is_archived,
+      }));
+
+      // No redirect - user can continue reading
+    } catch (error) {
+      console.error("Error toggling archive status:", error);
+    }
+  };
+
+  const updateReadingProgress = async (progress) => {
+    try {
+      const token = getCookie("token");
+      await AxiosInstance.put(
+        `/article/${id}/progress`,
+        { progress: Math.round(progress) },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+    } catch (error) {
+      console.error("Error updating reading progress:", error);
+    }
+  };
+
+  const getMainDomain = (url) => {
+    if (!url) return "";
+    try {
+      const domain = new URL(url).hostname;
+      return domain.replace(/^www\./, "");
+    } catch {
+      return url;
+    }
+  };
+
+  const fixRelativeUrls = (htmlContent, baseUrl) => {
+    if (!htmlContent || !baseUrl) return htmlContent;
+
+    try {
+      const base = new URL(baseUrl);
+      const baseOrigin = base.origin;
+
+      // Fix relative image URLs
+      let fixedContent = htmlContent.replace(
+        /src=["']([^"']+)["']/g,
+        (match, url) => {
+          if (url.startsWith("http") || url.startsWith("//")) {
+            return match; // Already absolute
+          }
+          if (url.startsWith("/")) {
+            return `src="${baseOrigin}${url}"`;
+          }
+          return `src="${baseOrigin}/${url}"`;
+        }
+      );
+
+      // Fix relative link URLs
+      fixedContent = fixedContent.replace(
+        /href=["']([^"']+)["']/g,
+        (match, url) => {
+          if (
+            url.startsWith("http") ||
+            url.startsWith("//") ||
+            url.startsWith("#")
+          ) {
+            return match; // Already absolute or anchor
+          }
+          if (url.startsWith("/")) {
+            return `href="${baseOrigin}${url}"`;
+          }
+          return `href="${baseOrigin}/${url}"`;
+        }
+      );
+
+      return fixedContent;
+    } catch (error) {
+      console.error("Error fixing relative URLs:", error);
+      return htmlContent;
+    }
+  };
 
   if (isLoading) {
     return (
-      <div className="mt-10 articleConta flex w-4/5 m-auto flex-col">
-        <div className="fixed left-0 top-0 h-full z-50 w-[5rem]">
-          <div className="absolute inset-0 w-20 bg-gradient-to-b from-white/90 to-white/70 dark:from-gray-900/90 dark:to-gray-900/70 backdrop-blur-sm border-r border-gray-200 dark:border-gray-800" />
-          <div className="relative z-10 pt-8 flex justify-center">
-            <Skeleton className="w-12 h-12 rounded-full" />
-          </div>
-          <div className="relative h-[70%] justify-center z-10 flex flex-col items-center gap-7 mt-auto mb-auto pt-32">
-            {[...Array(3)].map((_, i) => (
-              <Skeleton key={i} className="w-10 h-10 rounded-lg" />
-            ))}
-          </div>
-        </div>
+      <div className="flex flex-col items-center justify-center min-h-screen">
+        <div className="w-10 h-10 border-2 border-black/20 border-t-black rounded-full animate-spin"></div>
+        <p className="mt-4 text-black/60">Loading article...</p>
+      </div>
+    );
+  }
 
-        <div className="space-y-2 relative">
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.8, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity }}
-          >
-            <Skeleton className="h-12 w-3/4 mb-7" />
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.7, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, delay: 0.2 }}
-          >
-            <Skeleton className="h-8 w-2/4 mb-7" />
-          </motion.div>
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0.5 }}
-          animate={{ opacity: [0.5, 0.7, 0.5] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="relative overflow-hidden"
+  if (error || !article) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen">
+        <p className="text-red-600 mb-4">{error || "Article not found"}</p>
+        <button
+          onClick={() => router.push("/home")}
+          className="px-4 py-2 bg-black text-white rounded hover:bg-black/90 transition-colors"
         >
-          <Skeleton className="h-[400px] rounded-xl mb-7" />
-          <motion.div
-            className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-            animate={{ x: ["-100%", "100%"] }}
-            transition={{
-              duration: 1.5,
-              repeat: Infinity,
-              repeatType: "loop",
-              ease: "linear",
-            }}
-          />
-        </motion.div>
-
-        <div className="flex items-center gap-3 mb-7">
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.8, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, delay: 0.3 }}
-          >
-            <Skeleton className="h-6 w-6 rounded-full" />
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.8, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, delay: 0.4 }}
-          >
-            <Skeleton className="h-4 w-40" />
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.8, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, delay: 0.5 }}
-          >
-            <Skeleton className="h-4 w-24" />
-          </motion.div>
-        </div>
-
-        <div className="space-y-4">
-          {[...Array(5)].map((_, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0.5 }}
-              animate={{ opacity: [0.5, 0.7, 0.5] }}
-              transition={{ duration: 2, repeat: Infinity, delay: i * 0.1 }}
-            >
-              <Skeleton className="h-4 w-full" />
-            </motion.div>
-          ))}
-
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.7, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity, delay: 0.6 }}
-          >
-            <Skeleton className="h-4 w-3/4" />
-          </motion.div>
-
-          <div className="py-4" />
-
-          {[...Array(3)].map((_, i) => (
-            <motion.div
-              key={i + 5}
-              initial={{ opacity: 0.5 }}
-              animate={{ opacity: [0.5, 0.7, 0.5] }}
-              transition={{
-                duration: 2,
-                repeat: Infinity,
-                delay: (i + 5) * 0.1,
-              }}
-            >
-              <Skeleton className="h-4 w-full" />
-            </motion.div>
-          ))}
-
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.7, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity, delay: 0.9 }}
-          >
-            <Skeleton className="h-4 w-2/3" />
-          </motion.div>
-
-          <div className="py-2" />
-
-          <motion.div
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.5, 0.7, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity, delay: 1 }}
-            className="relative overflow-hidden"
-          >
-            <Skeleton className="h-[200px] rounded-lg mb-7" />
-            <motion.div
-              className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-              animate={{ x: ["-100%", "100%"] }}
-              transition={{
-                duration: 1.5,
-                repeat: Infinity,
-                repeatType: "loop",
-                ease: "linear",
-                delay: 0.5,
-              }}
-            />
-          </motion.div>
-
-          {[...Array(4)].map((_, i) => (
-            <motion.div
-              key={i + 8}
-              initial={{ opacity: 0.5 }}
-              animate={{ opacity: [0.5, 0.7, 0.5] }}
-              transition={{
-                duration: 2,
-                repeat: Infinity,
-                delay: (i + 10) * 0.1,
-              }}
-            >
-              <Skeleton className="h-4 w-full" />
-            </motion.div>
-          ))}
-        </div>
+          Back to Home
+        </button>
       </div>
     );
   }
 
   return (
     <div
-      className="articleConta flex w-4/5 m-auto flex-col"
-      style={{ padding: "20px" }}
+      className="min-h-screen bg-white"
+      style={{ fontFamily: "'DM Sans', sans-serif" }}
     >
-      {article && (
-        <div className="w-full">
-          <Navbar
-            id={id}
-            is_from_feed={article.is_from_feed}
-            is_archived={article.is_archived}
-            articleContent={articleContent}
-          />
-          <h2 className="article_header">{article.title}</h2>
+      {/* Reading Progress Bar */}
+      <div className="fixed top-0 left-0 w-full h-1 bg-black/10 z-50">
+        <motion.div
+          className="h-full bg-black"
+          style={{ width: `${readingProgress}%` }}
+          transition={{ duration: 0.1 }}
+        />
+      </div>
 
-          <img
-            src={article.lead_image || "default-image-url.jpg"}
-            alt="Article Lead"
-            className="w-full mt-8 mb-8 rounded-2xl"
-            style={{ maxWidth: "100%", height: "auto" }}
-          />
-          <div>
-            <div className="red authorusw mt-8 mb-8">
-              Written by {article.author || domain} on {date || "Unknown"}
+      {/* Header */}
+      <header className="sticky top-0 bg-white/95 backdrop-blur-sm border-b border-black/10 z-40">
+        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => router.back()}
+              className="p-2 hover:bg-black/5 rounded-full transition-colors"
+            >
+              <ArrowLeft size={20} className="text-black/70" />
+            </button>
+
+            <div className="hidden md:block">
+              <div className="text-sm text-black/60">
+                {article.date_published && (
+                  <div className="flex items-center gap-2">
+                    <Calendar size={14} />
+                    {format(new Date(article.date_published), "MMM d, yyyy")}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          <div
-            className="text-3xl article_content relative"
-            dangerouslySetInnerHTML={{ __html: articleContent }}
-          />
-          <SelectMenu
-            articleContent={articleContent}
-            setArticleContent={setArticleContent}
-            saveArticleChanges={saveArticleChanges}
-            articleId={id}
-          />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowHighlightsDrawer(true)}
+              className="p-2 hover:bg-black/5 rounded-full transition-colors relative"
+              title="View highlights"
+            >
+              <FileCheck size={20} className="text-black/70" />
+              {highlights.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-black text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  {highlights.length}
+                </span>
+              )}
+            </button>
+
+            <div className="relative group">
+              <button className="p-2 hover:bg-black/5 rounded-full transition-colors">
+                <MoreHorizontal size={20} className="text-black/70" />
+              </button>
+
+              <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-black/10 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
+                <button
+                  onClick={handleArchiveToggle}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-black/5 transition-colors"
+                >
+                  {article?.is_archived ? (
+                    <>
+                      <ArchiveRestore size={16} className="text-black/60" />
+                      Unarchive Article
+                    </>
+                  ) : (
+                    <>
+                      <Archive size={16} className="text-black/60" />
+                      Archive Article
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={article.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-black/5 transition-colors"
+                >
+                  <ExternalLink size={16} className="text-black/60" />
+                  View Original
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
-      )}
+      </header>
+
+      {/* Article Content */}
+      <main className="max-w-4xl mx-auto px-4 py-8">
+        <article className="prose prose-lg max-w-none">
+          {/* Article Header */}
+          <header className="mb-8 pb-8 border-b border-black/10">
+            <div className="mb-4">
+              <span className="inline-block px-3 py-1 bg-black/5 text-black/70 text-sm rounded-full">
+                {getMainDomain(article.url)}
+              </span>
+            </div>
+
+            <h1
+              className="text-4xl md:text-5xl font-serif leading-tight mb-6 text-black/90"
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
+              {article.title}
+            </h1>
+
+            {article.author && (
+              <div className="flex items-center gap-4 text-black/60 mb-4">
+                <span>By {article.author}</span>
+                {article.date_published && (
+                  <>
+                    <span>•</span>
+                    <div className="flex items-center gap-1">
+                      <Clock size={14} />
+                      <span>
+                        {format(new Date(article.date_published), "h:mm a")}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {article.lead_image && (
+              <div className="mb-6">
+                <img
+                  src={article.lead_image}
+                  alt={article.title}
+                  className="w-full rounded-lg"
+                />
+              </div>
+            )}
+          </header>
+
+          {/* Article Body */}
+          <div
+            ref={contentRef}
+            className="prose prose-lg max-w-none"
+            dangerouslySetInnerHTML={{
+              __html: fixRelativeUrls(article.content, article.url),
+            }}
+          />
+        </article>
+      </main>
+
+      {/* Highlight Color Picker */}
+      <AnimatePresence>
+        {showColorPicker && (
+          <div className="fixed inset-0 flex items-center justify-center z-50">
+            <HighlightColorPicker
+              onColorSelect={handleColorSelect}
+              onClose={() => setShowColorPicker(false)}
+              onAddNote={handleAddNote}
+              currentColor="yellow"
+              hasNote={false}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Note Editor */}
+      <HighlightNoteEditor
+        isOpen={showNoteEditor}
+        initialNote={currentHighlight?.note || ""}
+        initialColor={currentHighlight?.color || "yellow"}
+        highlightText={currentHighlight?.text || selectedText}
+        onSave={handleSaveNote}
+        onDelete={() => handleDeleteHighlight(currentHighlight?.id)}
+        onColorChange={handleColorChange}
+        onClose={() => {
+          setShowNoteEditor(false);
+          setCurrentHighlight(null);
+        }}
+      />
+
+      {/* Highlights Drawer */}
+      <HighlightsDrawer
+        highlights={highlights}
+        isOpen={showHighlightsDrawer}
+        onClose={() => setShowHighlightsDrawer(false)}
+        onDelete={handleDeleteHighlight}
+        onEdit={handleEditHighlight}
+        articleTitle={article.title}
+      />
     </div>
   );
 }
